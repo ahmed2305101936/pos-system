@@ -361,6 +361,23 @@ export default function Sales() {
                       +
                     </button>
                   </div>
+                  <div className="flex items-center space-x-2 mt-2">
+                    <select
+                      value={item.discountType || 'amount'}
+                      onChange={(e) => updateItemDiscountType(item.product._id, e.target.value)}
+                      className="px-2 py-1 border rounded text-xs"
+                    >
+                      <option value="amount">$</option>
+                      <option value="percent">%</option>
+                    </select>
+                    <input
+                      type="number"
+                      value={item.discount || 0}
+                      min="0"
+                      onChange={(e) => updateItemDiscount(item.product._id, e.target.value)}
+                      className="w-24 px-2 py-1 border rounded text-xs"
+                    />
+                  </div>
                 </div>
                 <div className="text-right">
                   <p className="font-semibold">${(item.price * item.quantity).toFixed(2)}</p>
@@ -379,18 +396,32 @@ export default function Sales() {
         <div className="space-y-2 border-t pt-4">
           <div className="flex justify-between text-sm">
             <span>Subtotal:</span>
-            <span>${subtotal.toFixed(2)}</span>
+            <span>${preDiscountSubtotal.toFixed(2)}</span>
           </div>
           <div className="flex justify-between items-center text-sm">
-            <span>Discount:</span>
-            <input
-              type="number"
-              value={discount}
-              onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
-              className="w-20 text-right border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              min="0"
-              max={subtotal}
-            />
+            <span>Sale Discount:</span>
+            <div className="flex items-center space-x-2">
+              <select
+                value={discountType}
+                onChange={(e) => setDiscountType(e.target.value)}
+                className="px-2 py-1 border rounded"
+              >
+                <option value="amount">$</option>
+                <option value="percent">%</option>
+              </select>
+              <input
+                type="number"
+                value={discount}
+                onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
+                className="w-24 text-right border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                min="0"
+                max={discountType === 'percent' ? 100 : subtotal}
+              />
+            </div>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span>Items Net Subtotal:</span>
+            <span>${itemsNetSubtotal.toFixed(2)}</span>
           </div>
           <div className="flex justify-between font-bold text-lg border-t pt-2">
             <span>Total:</span>
