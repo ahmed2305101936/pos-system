@@ -17,6 +17,11 @@ const saleItemSchema = new mongoose.Schema({
   discount: {
     type: Number,
     default: 0
+  },
+  discountType: {
+    type: String,
+    enum: ['amount', 'percent'],
+    default: 'amount'
   }
 });
 
@@ -37,6 +42,11 @@ const saleSchema = new mongoose.Schema({
   discount: {
     type: Number,
     default: 0
+  },
+  discountType: {
+    type: String,
+    enum: ['amount', 'percent'],
+    default: 'amount'
   },
   tax: {
     type: Number,
