@@ -9,6 +9,7 @@ export default function Sales() {
   const [customers, setCustomers] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState('');
   const [discount, setDiscount] = useState(0);
+  const [discountType, setDiscountType] = useState('amount');
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [loading, setLoading] = useState(false);
 
@@ -63,7 +64,8 @@ export default function Sales() {
         product,
         quantity: 1,
         price: product.price,
-        discount: 0
+        discount: 0,
+        discountType: 'amount'
       }]);
     }
   };
@@ -90,8 +92,40 @@ export default function Sales() {
     setCart(cart.filter(item => item.product._id !== productId));
   };
 
-  const subtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const total = Math.max(0, subtotal - discount);
+  // Calculate line-item discounted subtotal and grand total with sale-level discount
+  const preDiscountSubtotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  const itemsNetSubtotal = cart.reduce((sum, item) => {
+    const lineSubtotal = item.price * item.quantity;
+    const itemDiscountValue = Math.max(0, Number(item.discount) || 0);
+    const lineDiscountAmount = item.discountType === 'percent'
+      ? Math.max(0, Math.min(100, itemDiscountValue)) / 100 * lineSubtotal
+      : Math.min(itemDiscountValue, lineSubtotal);
+    const lineNet = Math.max(0, lineSubtotal - lineDiscountAmount);
+    return sum + lineNet;
+  }, 0);
+  const subtotal = itemsNetSubtotal;
+  const saleDiscountAmount = discountType === 'percent'
+    ? Math.max(0, Math.min(100, Number(discount) || 0)) / 100 * subtotal
+    : Math.min(Math.max(0, Number(discount) || 0), subtotal);
+  const total = Math.max(0, subtotal - saleDiscountAmount);
+
+  const updateItemDiscount = (productId, newDiscount) => {
+    const value = Math.max(0, Number(newDiscount) || 0);
+    setCart(cart.map(item =>
+      item.product._id === productId
+        ? { ...item, discount: value }
+        : item
+    ));
+  };
+
+  const updateItemDiscountType = (productId, newType) => {
+    const type = newType === 'percent' ? 'percent' : 'amount';
+    setCart(cart.map(item =>
+      item.product._id === productId
+        ? { ...item, discountType: type }
+        : item
+    ));
+  };
 
   const processSale = async () => {
     if (cart.length === 0) {
@@ -106,18 +140,47 @@ export default function Sales() {
           product: item.product._id,
           quantity: item.quantity,
           price: item.price,
-          discount: item.discount
+          discount: item.discount,
+          discountType: item.discountType || 'amount'
         })),
         customer: selectedCustomer || undefined,
         subtotal,
         discount,
+        discountType,
         total,
         paymentMethod
       };
 
       const response = await axios.post('/sales', saleData);
       
-      // Print invoice (simple version)
+      // Build invoice rows with discounts
+      const invoiceRowsHtml = response.data.items.map((item) => {
+        const lineSubtotal = item.price * item.quantity;
+        const itemDiscountValue = Math.max(0, Number(item.discount) || 0);
+        const lineDiscountAmount = item.discountType === 'percent'
+          ? Math.max(0, Math.min(100, itemDiscountValue)) / 100 * lineSubtotal
+          : Math.min(itemDiscountValue, lineSubtotal);
+        const lineNet = Math.max(0, lineSubtotal - lineDiscountAmount);
+        const discountLabel = item.discountType === 'percent'
+          ? `${itemDiscountValue.toFixed(2)}%`
+          : `$${itemDiscountValue.toFixed(2)}`;
+        return `
+          <tr>
+            <td>${item.product.name}</td>
+            <td>${item.quantity}</td>
+            <td>$${item.price.toFixed(2)}</td>
+            <td>${discountLabel}</td>
+            <td>$${lineNet.toFixed(2)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const serverSubtotal = Number(response.data.subtotal || 0);
+      const serverDiscountValue = Number(response.data.discount || 0);
+      const serverDiscountType = response.data.discountType || 'amount';
+      const serverTotal = Number(response.data.total || 0);
+
+      // Print invoice (simple version using server totals)
       const printWindow = window.open('', '_blank');
       printWindow.document.write(`
         <html>
@@ -146,25 +209,19 @@ export default function Sales() {
                     <th>Product</th>
                     <th>Qty</th>
                     <th>Price</th>
-                    <th>Total</th>
+                    <th>Discount</th>
+                    <th>Line Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${response.data.items.map(item => `
-                    <tr>
-                      <td>${item.product.name}</td>
-                      <td>${item.quantity}</td>
-                      <td>$${item.price.toFixed(2)}</td>
-                      <td>$${(item.price * item.quantity).toFixed(2)}</td>
-                    </tr>
-                  `).join('')}
+                  ${invoiceRowsHtml}
                 </tbody>
               </table>
             </div>
             <div class="section">
-              <p>Subtotal: $${subtotal.toFixed(2)}</p>
-              <p>Discount: $${discount.toFixed(2)}</p>
-              <p class="total">Total: $${total.toFixed(2)}</p>
+              <p>Subtotal: $${serverSubtotal.toFixed(2)}</p>
+              <p>Discount: ${serverDiscountType === 'percent' ? serverDiscountValue.toFixed(2) + '%' : '$' + serverDiscountValue.toFixed(2)}</p>
+              <p class="total">Total: $${serverTotal.toFixed(2)}</p>
               <p>Payment Method: ${paymentMethod}</p>
             </div>
           </body>
@@ -177,6 +234,7 @@ export default function Sales() {
       setCart([]);
       setSelectedCustomer('');
       setDiscount(0);
+      setDiscountType('amount');
       setPaymentMethod('cash');
       setSearchTerm('');
       
